@@ -317,16 +317,24 @@ __cxa_end_cleanup_impl()
     return &exception_header->unwindHeader;
 }
 
+/*
+As upstream: lr is kept and _Unwind_Resume is reached with a tail branch, so it
+returns to the landing pad's function, which has unwind information. With
+"bl _Unwind_Resume" the unwinder's first step stops in __cxa_end_cleanup, whose
+assembly has no unwind entry: ld.lld gives it EXIDX_CANTUNWIND, unw_step reports
+the end of the stack and every exception that runs a cleanup aborts.
+*/
 asm (
     "	.pushsection	.text.__cxa_end_cleanup,\"ax\",%progbits\n"
     "	.globl	__cxa_end_cleanup\n"
     "	.type	__cxa_end_cleanup,%function\n"
     "__cxa_end_cleanup:\n"
     "	push	{r1, r2, r3, r4}\n"
+    "	mov	r4, lr\n"
     "	bl	__cxa_end_cleanup_impl\n"
+    "	mov	lr, r4\n"
     "	pop	{r1, r2, r3, r4}\n"
-    "	bl	_Unwind_Resume\n"
-    "	bl	abort\n"
+    "	b	_Unwind_Resume\n"
     "	.popsection"
 );
 #endif  // LIBCXXABI_ARM_EHABI
